@@ -1,0 +1,45 @@
+name: Build GeoShim
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          brew install make ldid dpkg
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+
+      - name: Install Theos (roothide fork)
+        run: |
+          git clone --recursive --depth=1 --shallow-submodules https://github.com/roothide/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Get one iOS SDK from theos/sdks
+        run: |
+          git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/sdks"
+          cd "$HOME/sdks"
+          SDK=$(git ls-tree --name-only HEAD | grep '^iPhoneOS.*\.sdk$' | sort -V | tail -1)
+          git sparse-checkout set "$SDK"
+          mkdir -p "$THEOS/sdks"
+          cp -R "$HOME/sdks/$SDK" "$THEOS/sdks/"
+
+      - name: Install libSandy and AltList
+        run: |
+          "$THEOS/bin/lib-install" com.opa334.libsandy
+          "$THEOS/bin/lib-install" com.opa334.altlist
+
+      - name: Build
+        run: make package FINALPACKAGE=1
+
+      - name: Upload the .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeoShim-deb
+          path: packages/*.deb
