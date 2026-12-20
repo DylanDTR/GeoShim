@@ -21,23 +21,32 @@ jobs:
           git clone --recursive --depth=1 --shallow-submodules https://github.com/roothide/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
-      - name: Get iOS SDKs from theos/sdks
+      - name: Get an iOS SDK from theos/sdks
         run: |
           git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/sdks"
           cd "$HOME/sdks"
           LATEST=$(git ls-tree --name-only HEAD | grep '^iPhoneOS.*\.sdk$' | sort -V | tail -1)
-          git sparse-checkout set "$LATEST" iPhoneOS14.5.sdk
+          git sparse-checkout set "$LATEST"
           mkdir -p "$THEOS/sdks"
           cp -R "$HOME/sdks/$LATEST" "$THEOS/sdks/"
-          cp -R "$HOME/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/"
           ls "$THEOS/sdks"
 
-      - name: Install libSandy
+      - name: Create libSandy link stub
         run: |
-          git clone --depth=1 https://github.com/opa334/libSandy.git "$HOME/libSandy"
-          cd "$HOME/libSandy"
-          bash ./install_to_theos.sh
-          ls -l "$THEOS"/lib/libsandy* "$THEOS"/include/libSandy.h
+          mkdir -p "$THEOS/lib"
+          cat > "$THEOS/lib/libsandy.tbd" <<'EOF'
+          --- !tapi-tbd
+          tbd-version:     4
+          targets:         [ arm64-ios, arm64e-ios ]
+          install-name:    '/usr/lib/libsandy.dylib'
+          current-version: 1.0
+          compatibility-version: 1.0
+          exports:
+            - targets:         [ arm64-ios, arm64e-ios ]
+              symbols:         [ _libSandy_applyProfile ]
+          ...
+          EOF
+          cat "$THEOS/lib/libsandy.tbd"
 
       - name: Build
         run: make package FINALPACKAGE=1
