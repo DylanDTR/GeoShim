@@ -21,14 +21,16 @@ jobs:
           git clone --recursive --depth=1 --shallow-submodules https://github.com/roothide/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
 
-      - name: Get one iOS SDK from theos/sdks
+      - name: Get iOS SDKs from theos/sdks
         run: |
           git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/sdks"
           cd "$HOME/sdks"
-          SDK=$(git ls-tree --name-only HEAD | grep '^iPhoneOS.*\.sdk$' | sort -V | tail -1)
-          git sparse-checkout set "$SDK"
+          LATEST=$(git ls-tree --name-only HEAD | grep '^iPhoneOS.*\.sdk$' | sort -V | tail -1)
+          git sparse-checkout set "$LATEST" iPhoneOS14.5.sdk
           mkdir -p "$THEOS/sdks"
-          cp -R "$HOME/sdks/$SDK" "$THEOS/sdks/"
+          cp -R "$HOME/sdks/$LATEST" "$THEOS/sdks/"
+          cp -R "$HOME/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/"
+          ls "$THEOS/sdks"
 
       - name: Install libSandy
         run: |
