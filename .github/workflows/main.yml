@@ -30,10 +30,12 @@ jobs:
           mkdir -p "$THEOS/sdks"
           cp -R "$HOME/sdks/$SDK" "$THEOS/sdks/"
 
-      - name: Install libSandy and AltList
+      - name: Install libSandy
         run: |
-          "$THEOS/bin/lib-install" com.opa334.libsandy
-          "$THEOS/bin/lib-install" com.opa334.altlist
+          git clone --depth=1 https://github.com/opa334/libSandy.git "$HOME/libSandy"
+          cd "$HOME/libSandy"
+          bash ./install_to_theos.sh
+          ls -l "$THEOS"/lib/libsandy* "$THEOS"/include/libSandy.h
 
       - name: Build
         run: make package FINALPACKAGE=1
