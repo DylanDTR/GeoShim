@@ -207,7 +207,7 @@ static double gs_clamp(double v, double lo, double hi) {
     os_unfair_lock _lock;
     double _hAcc;
     double _vAcc;
-    double _altWalk;   // barometric drift around the configured altitude
+    double _altWalk;   // barometric drift around the configured altitude (now held at 0)
     CLLocation *_lastReal;
     NSDate *_lastRealLogged;
     CLLocationSourceInformation *_cleanSourceInfo;
@@ -223,9 +223,9 @@ static double gs_clamp(double v, double lo, double hi) {
 - (instancetype)init {
     if ((self = [super init])) {
         _lock = OS_UNFAIR_LOCK_INIT;
-        // Start somewhere plausible for an open-sky fix and wander from there.
-        _hAcc = gs_clamp(gs_gaussian(9.0, 3.0), 5.0, 65.0);
-        _vAcc = gs_clamp(gs_gaussian(5.0, 1.5), 3.0, 10.0);
+        // Fixed, steady values: the fix should look still, not wander.
+        _hAcc = 8.0;
+        _vAcc = 4.0;
     }
     return self;
 }
@@ -313,9 +313,10 @@ static double gs_clamp(double v, double lo, double hi) {
 
         if (!CLLocationCoordinate2DIsValid(base)) return nil;
 
-        // Real GPS never returns the identical coordinate twice. The jitter (the
-        // configurable uncertainty) keeps the fix wandering by a few metres.
-        double jitter = config.jitterMetres;
+        // Only the coordinate wobbles, and only a little: 0.3 m (about a foot)
+        // of Gaussian noise per axis. Raise it for more movement, lower it
+        // (0.1) for less, or set 0.0 for a perfectly frozen fix.
+        double jitter = 0.3;
         CLLocationCoordinate2D coord = base;
         if (jitter > 0.0) {
             coord = gs_offsetMetres(base, gs_gaussian(0.0, jitter), gs_gaussian(0.0, jitter));
@@ -324,14 +325,11 @@ static double gs_clamp(double v, double lo, double hi) {
 
         os_unfair_lock_lock(&_lock);
 
-        // Accuracy wanders as a random walk rather than jumping around
-        // uniformly, which is how a real receiver behaves as its solution
-        // firms up or degrades.
-        _hAcc = gs_clamp(_hAcc + gs_gaussian(0.0, 1.2), 5.0, 65.0);
-        _vAcc = gs_clamp(_vAcc + gs_gaussian(0.0, 0.4), 3.0, 10.0);
-        // Altitude drifts like a barometric altimeter: a bounded random walk
-        // around the configured value rather than a frozen reading.
-        _altWalk = gs_clamp(_altWalk + gs_gaussian(0.0, 0.25), -8.0, 8.0);
+        // Accuracy and altitude are held constant (no random walk), so
+        // nothing but the small coordinate wobble above changes between fixes.
+        _hAcc = 8.0;
+        _vAcc = 4.0;
+        _altWalk = 0.0;
         double hAcc = _hAcc;
         double vAcc = _vAcc;
         double altWalk = _altWalk;
@@ -340,20 +338,19 @@ static double gs_clamp(double v, double lo, double hi) {
         os_unfair_lock_unlock(&_lock);
 
         if (!moving) {
-            // Stationary: a receiver reports a small non-zero speed and no
-            // meaningful course.
-            speed = gs_clamp(fabs(gs_gaussian(0.0, 0.08)), 0.0, 0.4);
+            // Stationary: zero speed and no meaningful course.
+            speed = 0.0;
             course = -1.0;
         }
 
-        double speedAcc = gs_clamp(gs_gaussian(moving ? 0.9 : 0.6, 0.25), 0.2, 3.0);
+        double speedAcc = 0.6;
         double courseAcc = (course >= 0.0)
             ? gs_clamp(gs_gaussian(12.0, 5.0), 3.0, 40.0)
             : -1.0;
 
-        // Barometric drift (the bounded walk above) plus a little per-fix noise;
-        // a real altimeter is quiet but never frozen.
-        double altitude = config.altitude + altWalk + gs_gaussian(0.0, 0.15);
+        // Fixed altitude (altWalk is held at 0, kept here so the variable
+        // stays used and the compiler does not warn).
+        double altitude = config.altitude + altWalk;
 
         CLLocation *loc = gs_locationWithSourceInfo(coord, altitude, hAcc, vAcc,
                                                     course, courseAcc, speed, speedAcc,
